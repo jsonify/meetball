@@ -9,6 +9,19 @@ struct MeetingGuardianSettingsView: View {
     @EnvironmentObject var manager: MeetingGuardianManager
     @State private var showPaywall = false
 
+    /// The addresses typed in Settings, comma separated.
+    private var myEmailsText: Binding<String> {
+        Binding(get: { store.settings.myEmails.joined(separator: ", ") },
+                set: { store.settings.myEmails = $0.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty } })
+    }
+
+    private var learnedEmailsText: String {
+        let typed = Set(store.settings.myEmails.map { $0.lowercased() })
+        let learned = manager.myEmails.subtracting(typed).sorted()
+        return learned.isEmpty ? "Add your work address if your work calendar is a subscribed feed."
+            : "Also known from your calendars: " + learned.joined(separator: ", ") + "."
+    }
+
     var body: some View {
         SK1SettingsPane {
             VStack(alignment: .leading, spacing: 8) {
@@ -75,6 +88,17 @@ struct MeetingGuardianSettingsView: View {
                             SKKnob("Until", value: $store.settings.activeEndHour, in: 1...24, defaultValue: 19) { "\($0):00" }
                         }
                     }
+                }
+            }
+            SKGroup(caption: "Other people\u{2019}s events",
+                    note: "Events you\u{2019}re not invited to, like a coworker\u{2019}s on a calendar you can see. Meetball tells them apart by your email address. Invites sent to a group address can look the same; choose Soft if those go quiet.") {
+                SKRow(title: "Alert for them", subtitle: "Off never takes over the screen for them.") {
+                    SKSegmented(selection: $store.settings.notInvited,
+                                options: NotInvitedAlerts.allCases.map { SKSegmented<NotInvitedAlerts>.Option($0, $0.title) })
+                        .frame(width: 220)
+                }
+                SKRow(title: "My email addresses", subtitle: learnedEmailsText) {
+                    SKTextField("My email addresses", text: myEmailsText, prompt: "you@company.com", height: 28).frame(width: 240)
                 }
             }
             SKGroup(caption: "Meeting changes",

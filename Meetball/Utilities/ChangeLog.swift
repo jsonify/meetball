@@ -65,6 +65,11 @@ enum ChangeLog {
     private static func fixed(_ p: Platform, _ t: String) -> Change { Change(kind: .fixed, platform: p, text: t) }
 
     static let all: [Entry] = [
+        Entry(day: "2026-12-04", changes: [
+            new(.mac, "The full-screen meeting alert is now an SK-1 console: a giant seven-segment countdown whose glow turns amber, then blinks orange in the last two minutes, and Join, Snooze and Mute calendar keys."),
+            new(.mac, "A briefing panel beside it: who's coming, the last meeting like this one and what you said you'd do after it, your to-dos for this one, and the invite's notes and links."),
+            fixed(.mac, "Other people's events (a coworker's meeting on a calendar you can see) no longer take over the screen. Settings › Meeting Guardian › Other people's events sets how they alert; add your work email there if your work calendar is a subscribed feed."),
+        ]),
         Entry(day: "2026-11-15", changes: [
             better(.mac, "Google Calendar refreshes ask only for what changed since the last one, instead of reloading every event each time: lighter on Google's quota and quicker. Refresh (⌘R) still reloads everything."),
             better(.iPhone, "Swiping between days on the Day grid: the days follow your finger, the day you're heading to shows at the edge (its lamp lights, with a tap you can feel, once letting go will turn the page), and the page slides over. Let go early and it springs back. The ‹ › keys slide too."),

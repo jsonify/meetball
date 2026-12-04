@@ -44,6 +44,8 @@ final class AppModel: ObservableObject {
         }
         // @Published emits before the new value is stored, so hop to the next main-loop turn before reading state back.
         // Guardian only alerts for events that pass the meeting-first rules (Settings › Events).
+        guardian.history = { [calendar] in calendar.events }
+        guardian.calendarName = { [calendar] key in calendar.calendars.first { $0.key == key }?.summary }
         bag.append(subs.$entitlementState.receive(on: DispatchQueue.main)
             .sink { [guardian, calendar] _ in guardian.reschedule(events: calendar.meetingEvents) })
         bag.append(guardianStore.objectWillChange.receive(on: DispatchQueue.main)
