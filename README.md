@@ -79,6 +79,7 @@ secrets) on every push and pull request, and runs `Scripts/sk1-audit.sh` on Linu
 `.xcresult` are uploaded as the `meetball-ci-logs` artifact. The `ios` job builds `MeetballPhone` for a device (unsigned) and runs
 `MeetballPhoneTests` on the newest iPhone simulator (`meetball-ios-ci-logs`).
 `.github/workflows/testflight.yml` uploads MeetballPhone to TestFlight (see "TestFlight" under Meetball for iPhone).
+`.github/workflows/testflight-mac.yml` uploads the Mac app to TestFlight (see "TestFlight for the Mac app" below).
 
 ### SK-1 look
 `Scripts/sk1-audit.sh Meetball` lists anything still drawn natively (it should report nothing; a native control kept on
@@ -286,6 +287,37 @@ One-time setup:
 
 `ITSAppUsesNonExemptEncryption` is `false` in the Info.plist (the app uses only HTTPS), so builds don't wait on the
 export-compliance question. If a run fails, `meetball-testflight-logs` has the archive and upload logs.
+
+## TestFlight for the Mac app
+`.github/workflows/testflight-mac.yml` archives the Mac app (Apple silicon and Intel) on a GitHub macOS runner, signs it
+for the Mac App Store and uploads it to TestFlight. It runs on every push to `main` that touches the Mac app (`Meetball/`,
+`project.yml`, the packages) and by hand from Actions › TestFlight (Mac) › Run workflow. The build number is the commit
+count, as in `make dist`. Install **TestFlight** from the Mac App Store on the Mac; new builds show up there about 10
+minutes after a run. Internal testing skips App Review, and builds expire after 90 days.
+
+It reuses the iPhone workflow's API key and Apple Distribution certificate secrets. One-time setup on top of those:
+1. **App record.** App Store Connect › Apps › **+** › New App: platform **macOS**, bundle ID `app.meetball.Meetball`, a
+   name different from the iPhone app's (e.g. "Meetball for Mac"), any SKU. If the bundle ID isn't listed, build
+   Meetball once from Xcode with your team selected so Xcode registers it. Under **TestFlight**, add an Internal Testing
+   group with yourself in it.
+2. **Installer certificate.** Mac App Store uploads are an installer package, signed with its own certificate. Xcode ›
+   Settings › Accounts › your team › Manage Certificates › **+** › **Mac Installer Distribution**. In Keychain Access,
+   under My Certificates, export "3rd Party Mac Developer Installer: …" (or "Mac Installer Distribution: …") as `.p12`
+   with a password, then `base64 -i installer.p12 | pbcopy`.
+3. **Secrets** (GitHub › Settings › Secrets and variables › Actions):
+
+   | Secret | Value |
+   | --- | --- |
+   | `MAC_INSTALLER_CERTIFICATE_P12` | the base64 from step 2 |
+   | `MAC_INSTALLER_CERTIFICATE_PASSWORD` | the `.p12` password |
+   | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | optional: Google sign-in, as in `Config/Secrets.xcconfig` |
+
+4. Run the workflow from the Actions tab. Until the required secrets are set, a run warns and uploads nothing. If a run
+   fails, `meetball-mac-testflight-logs` has the archive and upload logs.
+
+The Mac app is sandboxed in every build, so a TestFlight build behaves like `make run`. `ITSAppUsesNonExemptEncryption`
+is `false`, so builds don't wait on the export-compliance question. TestFlight installs into /Applications, where
+`make install` also puts Meetball, so use one or the other on a given Mac.
 
 ## Configuration (use your own credentials)
 Copy `Config/Secrets.example.xcconfig` to `Config/Secrets.xcconfig` (gitignored; never commit it) and set `GOOGLE_CLIENT_ID` (a Google Cloud "Desktop app" OAuth client, Calendar API enabled),
