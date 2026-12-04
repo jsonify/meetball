@@ -17,6 +17,10 @@ final class AppleCalendarClient {
         let s = EKEventStore.authorizationStatus(for: .event)
         return s == .denied || s == .restricted
     }
+    /// macOS has no answer on record for this build. A differently signed copy of the app (a TestFlight build replacing
+    /// a local one) can land here even while System Settings still lists Meetball as allowed, because the old answer was
+    /// tied to the old signature.
+    var isUndetermined: Bool { EKEventStore.authorizationStatus(for: .event) == .notDetermined }
 
     /// Asks the servers behind Calendar.app's accounts (iCloud, Exchange, CalDAV) to sync. EventKit posts
     /// `EKEventStoreChanged` when new data arrives, which reloads Meetball again.

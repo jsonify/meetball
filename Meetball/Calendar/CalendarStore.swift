@@ -66,6 +66,9 @@ public final class CalendarStore: ObservableObject {
     @Published public var menuAnchor = Date()
     @Published public private(set) var appleEnabled: Bool = UserDefaults.standard.bool(forKey: "appleCalendarEnabled")
     @Published public private(set) var appleAccessDenied = false
+    /// Set once this launch has asked macOS for Calendar access from `load()`, so a dismissed prompt doesn't come back on
+    /// every refresh.
+    private var appleAccessAsked = false
     /// Meeting-first rules (Settings › Events).
     @Published public var filters = EventFilterSettings.load() {
         didSet { if oldValue != filters { filters.save() } }
@@ -231,8 +234,16 @@ public final class CalendarStore: ObservableObject {
                 firstError = error.localizedDescription
             }
         }
+        if appleEnabled, !apple.isAuthorized, apple.isUndetermined, !appleAccessAsked {
+            // Apple Calendar was turned on, but macOS has no answer for this copy of the app (a TestFlight build that
+            // replaced a locally built one keeps the setting, not the access). Ask once per launch instead of showing
+            // an empty calendar.
+            appleAccessAsked = true
+            _ = await apple.requestAccess()
+        }
         if appleEnabled {
             if apple.isAuthorized {
+                appleAccessDenied = false
                 let c = apple.calendars()
                 cals += c
                 attemptedKeys.formUnion(c.map(\.key))
@@ -242,7 +253,7 @@ public final class CalendarStore: ObservableObject {
                 }
             } else {
                 appleAccessDenied = true
-                firstError = firstError ?? "Calendar access is off. Enable Meetball in System Settings › Privacy & Security › Calendars."
+                firstError = firstError ?? "Calendar access is off. Enable Meetball in System Settings › Privacy & Security › Calendars (if it already shows on, switch it off and on again)."
             }
         }
         // A newer load replaced this one (a cancelled request surfaces as an error above): drop these partial results
