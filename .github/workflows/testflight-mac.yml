@@ -128,9 +128,17 @@ jobs:
           echo "CERT_SERIAL=$serial" >> "$GITHUB_ENV"
 
           # Xcode names these "3rd Party Mac Developer Installer: …"; newer ones may say "Mac Installer Distribution".
-          installer=$(security find-identity -v "$keychain" \
+          # Without -v too: an identity that isn't trusted yet still shows up there, which says more than "none".
+          installer=$(security find-identity -p basic "$keychain" \
             | grep -oE '"(3rd Party Mac Developer Installer|Mac Installer Distribution)[^"]*"' | head -1 | tr -d '"' || true)
-          test -n "$installer" || { echo "::error::MAC_INSTALLER_CERTIFICATE_P12 holds no Mac Installer Distribution certificate"; exit 1; }
+          if [ -z "$installer" ]; then
+            echo "Certificates in the signing keychain (both .p12 files):"
+            security find-certificate -a "$keychain" | grep '"labl"' | sed 's/.*<blob>=/  /'
+            echo "Identities (certificate + private key):"
+            security find-identity -p basic "$keychain"
+            echo "::error::MAC_INSTALLER_CERTIFICATE_P12 holds no Mac Installer Distribution identity. It needs the certificate named \"3rd Party Mac Developer Installer: …\" (or \"Mac Installer Distribution: …\") together with its private key: in Keychain Access › My Certificates, export that certificate (not Apple Distribution) as .p12. The list above shows what the secrets contained."
+            exit 1
+          fi
           echo "INSTALLER_IDENTITY=$installer" >> "$GITHUB_ENV"
 
           mkdir -p "$RUNNER_TEMP/keys"
