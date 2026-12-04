@@ -153,6 +153,9 @@ jobs:
         run: |
           set -o pipefail
           build_number=$(git rev-list --count HEAD)
+          # A manual run on a commit that was already uploaded would reuse its build number, which App Store Connect
+          # refuses. Manual runs add the run number (185.12): higher than 185, lower than the next commit's 186.
+          if [ "$GITHUB_EVENT_NAME" = "workflow_dispatch" ]; then build_number="$build_number.$GITHUB_RUN_NUMBER"; fi
           commit=$(git rev-parse --short HEAD)
           build_date=$(date -u +%Y-%m-%dT%H:%M:%SZ)
           echo "BUILD_NUMBER=$build_number" >> "$GITHUB_ENV"
