@@ -289,7 +289,7 @@ One-time setup:
 export-compliance question. If a run fails, `meetball-testflight-logs` has the archive and upload logs.
 
 ## TestFlight for the Mac app
-`.github/workflows/testflight-mac.yml` archives the Mac app (Apple silicon and Intel) on a GitHub macOS runner, signs it
+`.github/workflows/testflight-mac.yml` archives the Mac app (Apple silicon and Intel) on the Mac mini's self-hosted runner, signs it
 for the Mac App Store and uploads it to TestFlight. It runs on every push to `main` that touches the Mac app (`Meetball/`,
 `project.yml`, the packages) and by hand from Actions › TestFlight (Mac) › Run workflow. The build number is the commit
 count, as in `make dist`. Install **TestFlight** from the Mac App Store on the Mac; new builds show up there about 10
@@ -314,6 +314,14 @@ It reuses the iPhone workflow's API key and Apple Distribution certificate secre
 
 4. Run the workflow from the Actions tab. Until the required secrets are set, a run warns and uploads nothing. If a run
    fails, `meetball-mac-testflight-logs` has the archive and upload logs.
+
+**The runner.** The job runs on a self-hosted GitHub Actions runner on the Mac mini (`runs-on: [self-hosted, macOS,
+meetball-mac]`), because GitHub's macOS runners were often too busy to start it. It lives in
+`~/actions-runners/jsonify-meetball` and runs as a LaunchAgent (`actions.runner.jsonify-meetball.Jasons-Mac-mini-meetball`),
+so it runs while Jason is logged in and comes back at login: keep automatic login on and the Mac from sleeping. It uses
+the Mac's selected Xcode and Homebrew's `xcodegen`. Check it with `./svc.sh status` in that folder, or at Settings ›
+Actions › Runners. To fall back to GitHub's runners, set the repository variable `MAC_TESTFLIGHT_RUNNER` to
+`"macos-latest"` (quotes included). Regular CI (`ci.yml`) and the iPhone upload stay on GitHub-hosted runners.
 
 The Mac app is sandboxed in every build, so a TestFlight build behaves like `make run`. `ITSAppUsesNonExemptEncryption`
 is `false`, so builds don't wait on the export-compliance question. TestFlight installs into /Applications, where

@@ -1,8 +1,9 @@
 name: TestFlight (Mac)
 
-# Archives the Mac app on a macOS runner, signs it for the Mac App Store and uploads it to TestFlight, so a new Mac
-# build reaches TestFlight on the Mac without archiving by hand. Runs on every push to main that touches the Mac app,
-# and on demand (Actions › TestFlight (Mac) › Run workflow). The iPhone app has its own workflow, testflight.yml.
+# Archives the Mac app on Jason's Mac mini (a self-hosted runner, label meetball-mac), signs it for the Mac App Store
+# and uploads it to TestFlight, so a new Mac build reaches TestFlight on the Mac without archiving by hand. Runs on
+# every push to main that touches the Mac app, and on demand (Actions › TestFlight (Mac) › Run workflow). The iPhone
+# app has its own workflow, testflight.yml.
 #
 # Uses the same App Store Connect API key and Apple Distribution certificate as the iPhone workflow, plus:
 #   MAC_INSTALLER_CERTIFICATE_P12       a Mac Installer Distribution certificate and its private key, as .p12, base64
@@ -29,7 +30,9 @@ concurrency:
 
 jobs:
   upload:
-    runs-on: macos-latest
+    # The Mac mini's self-hosted runner: GitHub's macOS runners were often too busy to pick the job up. To go back to
+    # them, set the repository variable MAC_TESTFLIGHT_RUNNER to "macos-latest" (with the quotes).
+    runs-on: ${{ fromJSON(vars.MAC_TESTFLIGHT_RUNNER || '["self-hosted","macOS","meetball-mac"]') }}
     timeout-minutes: 45
     env:
       TEAM_ID: TS339TNM5P
@@ -63,11 +66,15 @@ jobs:
           # The whole history: the build number is the commit count, as in Scripts/dist.sh.
           fetch-depth: 0
 
+      # GitHub's images carry several Xcode_*.app; pick the newest there. On the Mac mini there's one Xcode, already
+      # selected, and no sudo, so it's used as is.
       - name: Select newest Xcode
         if: steps.secrets.outputs.ready == 'true'
         run: |
-          NEWEST=$(ls -d /Applications/Xcode_*.app | sort -V | tail -1)
-          sudo xcode-select -s "$NEWEST"
+          if ls -d /Applications/Xcode_*.app >/dev/null 2>&1; then
+            NEWEST=$(ls -d /Applications/Xcode_*.app | sort -V | tail -1)
+            sudo xcode-select -s "$NEWEST"
+          fi
           xcodebuild -version
 
       # Config/Secrets.xcconfig is gitignored; without these secrets the build simply has no Google sign-in.
@@ -88,7 +95,7 @@ jobs:
       - name: Generate Xcode project
         if: steps.secrets.outputs.ready == 'true'
         run: |
-          brew install xcodegen
+          command -v xcodegen >/dev/null || brew install xcodegen
           xcodegen generate
 
       - name: Resolve packages (SK1Kit)
