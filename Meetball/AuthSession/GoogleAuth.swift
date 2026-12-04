@@ -68,6 +68,9 @@ public final class GoogleSignInCoordinator {
     }
 
     public static func refresh(refreshToken: String) async throws -> (String, Date) {
+        // A build made without Config/Secrets.xcconfig (or the CI secrets) has no client ID; say so plainly instead of
+        // passing on Google's "Could not determine client ID from request".
+        guard !AppConfig.googleClientID.isEmpty else { throw MeetySessionError.notConfigured }
         let tok = try await tokenRequest(["refresh_token": refreshToken, "client_id": AppConfig.googleClientID,
                                           "grant_type": "refresh_token"])
         return (tok.access_token, Date().addingTimeInterval(TimeInterval(tok.expires_in)))

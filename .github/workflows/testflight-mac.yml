@@ -89,7 +89,7 @@ jobs:
             printf 'GOOGLE_CLIENT_ID = %s\nGOOGLE_CLIENT_SECRET = %s\n' "$GOOGLE_CLIENT_ID" "$GOOGLE_CLIENT_SECRET" > Config/Secrets.xcconfig
             echo "Google sign-in credentials written."
           else
-            echo "No GOOGLE_CLIENT_ID secret: this build has no Google sign-in (Apple Calendar still works)."
+            echo "::warning::No GOOGLE_CLIENT_ID secret: this build has no Google sign-in, and Google accounts already signed in stop syncing. Add GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET as repository secrets (the values in your Config/Secrets.xcconfig)."
           fi
 
       - name: Generate Xcode project
@@ -153,6 +153,9 @@ jobs:
         run: |
           set -o pipefail
           build_number=$(git rev-list --count HEAD)
+          # A manual run on a commit that was already uploaded would reuse its build number, which App Store Connect
+          # refuses. Manual runs add the run number (185.12): higher than 185, lower than the next commit's 186.
+          if [ "$GITHUB_EVENT_NAME" = "workflow_dispatch" ]; then build_number="$build_number.$GITHUB_RUN_NUMBER"; fi
           commit=$(git rev-parse --short HEAD)
           build_date=$(date -u +%Y-%m-%dT%H:%M:%SZ)
           echo "BUILD_NUMBER=$build_number" >> "$GITHUB_ENV"

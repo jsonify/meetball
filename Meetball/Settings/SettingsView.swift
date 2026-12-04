@@ -209,7 +209,7 @@ struct AccountsSettings: View {
                 }
             }
             SKGroup(caption: "Apple Calendar",
-                    note: calendar.appleAccessDenied ? "Access is denied. Turn on Meetball in System Settings › Privacy & Security › Calendars." : nil) {
+                    note: calendar.appleAccessDenied ? "Access is denied. Turn on Meetball in System Settings › Privacy & Security › Calendars. If it already shows on, switch it off and on again, then quit and reopen Meetball." : nil) {
                 SKRow(title: "Use Apple Calendar", subtitle: "Read-only. Uses the accounts already in the Calendar app (Exchange, iCloud, …).") {
                     HStack(spacing: 8) {
                         if calendar.appleAccessDenied { SKLamp(color: .danger, lit: true, label: "Access denied") }
