@@ -103,8 +103,7 @@ public enum MeetingOwnership {
     public static func myEmails(typed: [String], events: [CalendarEvent]) -> Set<String> {
         var found = Set(typed.map(normalized).filter(EmailValidator.isValid))
         for e in events {
-            let account = AppleCalendarClient.isApple(e.accountEmail)
-                ? String(e.accountEmail.dropFirst(AppleCalendarClient.sourcePrefix.count)) : e.accountEmail
+            let account = e.accountEmail.hasPrefix(applePrefix) ? String(e.accountEmail.dropFirst(applePrefix.count)) : e.accountEmail
             if EmailValidator.isValid(account) { found.insert(normalized(account)) }
             for p in e.participants where p.isSelf {
                 if let m = p.email, EmailValidator.isValid(m) { found.insert(normalized(m)) }
@@ -124,6 +123,9 @@ public enum MeetingOwnership {
         let myDomains = Set(myEmails.compactMap(CalendarEvent.domain))
         return listed.contains { CalendarEvent.domain($0).map(myDomains.contains) ?? false }
     }
+
+    /// `AppleCalendarClient.sourcePrefix` (which is main-actor isolated).
+    static let applePrefix = "Apple · "
 
     static func normalized(_ email: String) -> String { email.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() }
 }
