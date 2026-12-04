@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
 """Creates fresh App Store provisioning profiles for TestFlight builds, through the App Store Connect API.
 
-    Scripts/appstore-profiles.py CERT_SERIAL BUNDLE_ID [BUNDLE_ID ...]
+    Scripts/appstore-profiles.py [--mac] CERT_SERIAL BUNDLE_ID [BUNDLE_ID ...]
 
 For each bundle ID it deletes any earlier profile named "Meetball CI <bundle ID>", creates a new IOS_APP_STORE profile
-of that name for the Apple Distribution certificate with serial number CERT_SERIAL (hex), and installs it where
-xcodebuild looks. A fresh profile each run always carries the App ID's current capabilities and the current
-certificate. Used by .github/workflows/testflight.yml.
+(MAC_APP_STORE with --mac) of that name for the Apple Distribution certificate with serial number CERT_SERIAL (hex),
+and installs it where xcodebuild looks. A fresh profile each run always carries the App ID's current capabilities and
+the current certificate. Used by .github/workflows/testflight.yml (iPhone) and testflight-mac.yml (Mac).
 
 Reads ASC_KEY_ID, ASC_ISSUER_ID and ASC_KEY_PATH (the .p8) from the environment. Standard library and the openssl
 command only, so it runs on a stock macOS runner.
@@ -72,9 +72,15 @@ def norm_serial(serial: str) -> str:
 
 
 def main():
-    if len(sys.argv) < 3:
+    args = sys.argv[1:]
+    mac = "--mac" in args
+    args = [a for a in args if a != "--mac"]
+    if len(args) < 2:
         sys.exit(__doc__)
-    serial, bundle_ids = norm_serial(sys.argv[1]), sys.argv[2:]
+    serial, bundle_ids = norm_serial(args[0]), args[1:]
+    profile_type = "MAC_APP_STORE" if mac else "IOS_APP_STORE"
+    # Xcode only picks up macOS profiles with the .provisionprofile extension.
+    extension = "provisionprofile" if mac else "mobileprovision"
 
     certs = call("GET", "certificates", query={"limit": 200})["data"]
     dist = [c for c in certs if c["attributes"]["certificateType"] in ("DISTRIBUTION", "IOS_DISTRIBUTION")]
@@ -95,8 +101,9 @@ def main():
         found = call("GET", "bundleIds", query={"filter[identifier]": bundle, "limit": 200})["data"]
         ids = [b for b in found if b["attributes"]["identifier"] == bundle]
         if not ids:
-            sys.exit(f"App ID {bundle} isn't registered on this team. Build MeetballPhone to your iPhone from Xcode once "
-                     "(README, \"Install it on your iPhone\") so Xcode registers it, then run this again.")
+            how = ("Build Meetball from Xcode once with your team selected" if mac else
+                   "Build MeetballPhone to your iPhone from Xcode once (README, \"Install it on your iPhone\")")
+            sys.exit(f"App ID {bundle} isn't registered on this team. {how} so Xcode registers it, then run this again.")
         bundle_ref = ids[0]["id"]
 
         name = PROFILE_PREFIX + bundle
@@ -107,7 +114,7 @@ def main():
 
         created = call("POST", "profiles", body={"data": {
             "type": "profiles",
-            "attributes": {"name": name, "profileType": "IOS_APP_STORE"},
+            "attributes": {"name": name, "profileType": profile_type},
             "relationships": {
                 "bundleId": {"data": {"type": "bundleIds", "id": bundle_ref}},
                 "certificates": {"data": [{"type": "certificates", "id": cert_id}]},
@@ -115,7 +122,7 @@ def main():
         }})["data"]["attributes"]
         content = base64.b64decode(created["profileContent"])
         for d in dirs:
-            (d / f"{created['uuid']}.mobileprovision").write_bytes(content)
+            (d / f"{created['uuid']}.{extension}").write_bytes(content)
         print(f"Installed profile {name} ({created['uuid']})")
 
 

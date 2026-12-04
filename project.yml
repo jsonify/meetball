@@ -57,6 +57,8 @@ targets:
         NSRemindersFullAccessUsageDescription: Meetball keeps your to-do list as a Meetball list in Reminders, so it syncs with your iPhone.
         LSApplicationCategoryType: public.app-category.productivity
         LSMinimumSystemVersion: "15.0"
+        # Only HTTPS and Apple's own encryption, which is exempt: TestFlight then skips the export-compliance question.
+        ITSAppUsesNonExemptEncryption: false
         GOOGLE_CLIENT_ID: "$(GOOGLE_CLIENT_ID)"
         GOOGLE_CLIENT_SECRET: "$(GOOGLE_CLIENT_SECRET)"
         PRO_PRODUCT_IDS: "$(PRO_PRODUCT_IDS)"
