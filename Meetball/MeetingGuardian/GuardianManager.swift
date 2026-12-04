@@ -56,6 +56,8 @@ struct AlertActions {
     var snooze: (Int) -> Void
     var dismiss: () -> Void
     var notJoining: () -> Void
+    /// "Mute calendar": no more alerts from this event's calendar (its intensity goes to Off).
+    var muteCalendar: () -> Void = {}
 }
 
 /// Schedules and presents alerts for upcoming events. Resets timers whenever events/settings change.
@@ -73,6 +75,12 @@ public final class MeetingGuardianManager: NSObject, ObservableObject {
     private var snoozes: [String: (until: Date, style: AlertStyle)] = [:]
     public static let snoozePresets = [1, 5, 10]
     @Published var authorizationDenied = false
+    /// Events loaded around now, for the takeover's briefing (the last meeting like this one). Set by the app.
+    var history: () -> [CalendarEvent] = { [] }
+    /// A calendar's name by its key, for the takeover. Set by the app.
+    var calendarName: (String) -> String? = { _ in nil }
+    /// Your addresses, from Settings and what the calendars say (`MeetingOwnership.myEmails`).
+    private(set) var myEmails: Set<String> = []
 
     init(store: MeetingGuardianStore, subs: SubscriptionManager) {
         self.store = store; self.subs = subs
@@ -116,7 +124,8 @@ public final class MeetingGuardianManager: NSObject, ObservableObject {
     var policy: AlertPolicy {
         AlertPolicy(defaultStyle: store.settings.style, calendarRules: store.calendarRules,
                     importanceRules: store.importanceRules, isPro: subs.isPremiumActive,
-                    alertOnEvents: Set(store.alertOnEvents.keys))
+                    alertOnEvents: Set(store.alertOnEvents.keys),
+                    notInvited: store.settings.notInvited.intensity, myEmails: myEmails)
     }
 
     /// Effective style, enforcing Pro gating, per-calendar intensity and importance rules.
@@ -144,6 +153,7 @@ public final class MeetingGuardianManager: NSObject, ObservableObject {
 
     func reschedule(events: [CalendarEvent], now: Date = Date()) {
         lastEvents = events
+        myEmails = MeetingOwnership.myEmails(typed: store.settings.myEmails, events: events + history())
         timers.forEach { $0.invalidate() }; timers = []
         snoozes = snoozes.filter { $0.value.until > now }
         let s = store.settings
@@ -223,17 +233,22 @@ public final class MeetingGuardianManager: NSObject, ObservableObject {
             join: { [weak self] in self?.join(e) },
             snooze: { [weak self] m in self?.snooze(e, style: style, minutes: m) },
             dismiss: { [weak self] in self?.dismissOverlays() },
-            notJoining: { [weak self] in self?.notJoining(e) }))
+            notJoining: { [weak self] in self?.notJoining(e) },
+            muteCalendar: { [weak self] in self?.muteCalendar(of: e) }))
     }
 
     private func showOverlay(_ e: CalendarEvent, style: AlertStyle, actions: AlertActions) {
         dismissOverlays(animated: false)
         if style == .hard {
+            let brief = e.id == "preview" ? Self.previewBrief : PreFlight.brief(for: e, history: history())
+            let notYours = MeetingOwnership.isSomeoneElses(e, myEmails: myEmails)
             if store.settings.playSound { sound.play(named: store.settings.soundName) }
             for screen in NSScreen.screens {
                 // Only the screen under the pointer gets keyboard focus; the others mirror it.
                 let focused = screen == Self.activeScreen
-                present(view: AnyView(HardAlertView(event: e, actions: actions, takesFocus: focused)), on: screen, fullscreen: true, key: focused)
+                let view = HardAlertView(event: e, actions: actions, takesFocus: focused, brief: brief,
+                                         calendarName: calendarName(e.calendarKey), notYours: notYours)
+                present(view: AnyView(view), on: screen, fullscreen: true, key: focused)
             }
         } else {
             present(view: AnyView(HeadsUpAlertCard(event: e, mode: .upcoming, actions: actions)), on: Self.activeScreen, fullscreen: false, key: false)
@@ -249,13 +264,29 @@ public final class MeetingGuardianManager: NSObject, ObservableObject {
                                    attendees: ["ana@example.com", "ben@example.com", "chi@example.com"], htmlLink: nil, colorHex: "#7C4DFF",
                                    organizer: "Ana Ruiz")
         let close: () -> Void = { [weak self] in self?.dismissOverlays() }
-        let actions = AlertActions(join: close, snooze: { _ in close() }, dismiss: close, notJoining: close)
+        let actions = AlertActions(join: close, snooze: { _ in close() }, dismiss: close, notJoining: close, muteCalendar: close)
         switch style {
         case .soft:
             postNotification(sample, lead: 2, preview: true)
         case .headsUp, .hard:
             showOverlay(sample, style: style, actions: actions)
         }
+    }
+
+    /// What the preview's briefing panel shows.
+    static var previewBrief: PreFlightBrief {
+        let last = Date().addingTimeInterval(-7 * 86400)
+        return PreFlightBrief(
+            people: [EventAttendee(email: "ana@example.com", name: "Ana Ruiz", response: .accepted, isOrganizer: true),
+                     EventAttendee(email: "ben@example.com", name: "Ben Ito", response: .tentative),
+                     EventAttendee(email: "chi@example.com", name: "Chi Okafor", response: .needsAction)],
+            lastTime: CalendarEvent(id: "preview-last", calendarID: "preview", accountEmail: "preview", title: "Design review",
+                                    start: last, end: last.addingTimeInterval(1800), isAllDay: false, meetURL: nil, location: nil,
+                                    attendees: [], htmlLink: nil),
+            match: .series,
+            links: [PreFlightLink(url: URL(string: "https://example.com/spec")!, label: "Spec draft"),
+                    PreFlightLink(url: URL(string: "https://example.com/board")!, label: "Review board")],
+            notes: "Walk through the new onboarding flow, then decide on the empty states.")
     }
 
     func previewSound() { sound.play(named: store.settings.soundName) }
@@ -278,6 +309,14 @@ public final class MeetingGuardianManager: NSObject, ObservableObject {
         snoozes[e.uid] = (Date().addingTimeInterval(Double(minutes) * 60), style)
         dismissOverlays()
         reschedule(events: lastEvents)
+    }
+
+    /// "Mute calendar": this event's calendar stops alerting (Settings › Meeting Guardian › Calendars turns it back on).
+    func muteCalendar(of e: CalendarEvent) {
+        snoozes[e.uid] = nil
+        store.setIntensity(.off, for: e.calendarKey)
+        dismissOverlays()
+        Toast.show("No more alerts from \(calendarName(e.calendarKey) ?? "this calendar")", systemImage: "bell.slash")
     }
 
     /// "I'm not joining": no more alerts or prompts for this meeting.

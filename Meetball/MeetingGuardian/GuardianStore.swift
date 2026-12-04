@@ -49,6 +49,27 @@ public struct CalendarRule: Codable, Hashable {
     public var style: AlertStyle?      // nil = no Meeting Guardian actions for this calendar
 }
 
+/// How other people's events alert (Settings › Meeting Guardian › Other people's events).
+public enum NotInvitedAlerts: String, Codable, CaseIterable, Identifiable {
+    case off, soft, usual
+    public var id: String { rawValue }
+    public var title: String {
+        switch self {
+        case .off: return "Off"
+        case .soft: return "Soft"
+        case .usual: return "As usual"
+        }
+    }
+    /// The intensity `AlertPolicy.notInvited` gets; nil leaves them to the usual rules.
+    public var intensity: AlertIntensity? {
+        switch self {
+        case .off: return .off
+        case .soft: return .soft
+        case .usual: return nil
+        }
+    }
+}
+
 public struct GuardianSettings: Codable, Equatable {
     var style: AlertStyle = .soft
     var leadMinutes: Int = 1
@@ -74,13 +95,19 @@ public struct GuardianSettings: Codable, Equatable {
     var autoJoinDelayMinutes = 1
     /// Recurring meetings auto-join unless their series is turned off (#53).
     var autoJoinRecurring = false
+    /// Other people's events (on a coworker's calendar, or shared with you without an invite): Off by default, so they
+    /// never take over the screen.
+    var notInvited: NotInvitedAlerts = .off
+    /// Your email addresses, typed in Settings, so Meetball can tell your meetings from other people's events on
+    /// calendars that don't say who you are (a subscribed work feed).
+    var myEmails: [String] = []
 
     init() {}
 
     enum CodingKeys: String, CodingKey {
         case style, leadMinutes, alsoAtFiveMinutes, playSound, breakThroughFocus, skipWhileScreenSharing, stillJoiningPrompt,
              repeatIfNotJoined, warnBeforeSleep, limitToActiveHours, activeStartHour, activeEndHour, soundName,
-             notifyChanges, celebrateCancellations, changeCard, autoJoinDelayMinutes, autoJoinRecurring
+             notifyChanges, celebrateCancellations, changeCard, autoJoinDelayMinutes, autoJoinRecurring, notInvited, myEmails
     }
 
     /// Missing keys keep their defaults, so adding a setting never resets the saved ones.
@@ -105,6 +132,8 @@ public struct GuardianSettings: Codable, Equatable {
         changeCard = try v(.changeCard, changeCard)
         autoJoinDelayMinutes = try v(.autoJoinDelayMinutes, autoJoinDelayMinutes)
         autoJoinRecurring = try v(.autoJoinRecurring, autoJoinRecurring)
+        notInvited = try v(.notInvited, notInvited)
+        myEmails = try v(.myEmails, myEmails)
     }
 }
 
